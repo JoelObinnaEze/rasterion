@@ -1,0 +1,50 @@
+<Tool Version>: V1.9.11.03 Education
+  <Part Number>: GW2AR-LV18QN88C8/I7
+  <Device>: GW2AR-18
+  <Device Version>: C
+  <Created Time>:Tue Dec 15 23:14:41 2026
+
+3. Resource Usage Summary
+
+  --------------------------------------------------------------------------------
+  Resources                   | Usage                               | Utilization
+  --------------------------------------------------------------------------------
+  Logic                       | 8951/20736                          |  44%
+    --LUT,ALU,ROM16           | 7721(5822 LUT, 1899 ALU, 0 ROM16)   | -
+    --SSRAM(RAM16)            | 205                                 | -
+  Register                    | 5795/15915                          |  37%
+    --Logic Register as Latch | 0/15552                             |  0%
+    --Logic Register as FF    | 5707/15552                          |  37%
+    --I/O Register as Latch   | 0/363                               |  0%
+    --I/O Register as FF      | 88/363                              |  25%
+  CLS                         | 6113/10368                          |  59%
+  I/O Port                    | 20/66                               |  31%
+  I/O Buf                     | 16                                  | -
+    --Input Buf               | 4                                   | -
+    --Output Buf              | 12                                  | -
+    --Inout Buf               | 0                                   | -
+  IOLOGIC                     | 8/121                               | 7%
+    --OSER10                  | 4
+  BSRAM                       | 27/46                               | 59%
+    --SDPX9                   | 1
+    --SP                      | 9
+    --SDPB                    | 3
+    --SDPX9B                  | 14
+  DSP                         | 1.5/24                              | 7%
+    --MULT18X18               | 1
+    --MULTADDALU18X18         | 1
+  ================================================================================
+
+Timing Summaries STA Tool Run Summary: Setup Delay Model Slow 0.95V 85C C8/I7 Hold Delay Model Fast 1.05V 0C C8/I7 Numbers of Paths Analyzed 16728 Numbers of Endpoints Analyzed 16895 Numbers of Falling Endpoints 4 Numbers of Setup Violated Endpoints 0 Numbers of Hold Violated Endpoints 0
+
+Max Frequency Summary: NO. Clock Name Constraint Actual Fmax Logic Level Entity 1 pixel_clk 25.200(MHz) 60.972(MHz) 22 TOP 2 controller_clk 161.996(MHz) 162.296(MHz) 6 TOP 3 render_clk 80.998(MHz) 85.608(MHz) 12 TOP 4 video_clock_generator/video_pll/CLKOUT.default_gen_clk 126.000(MHz) 1238.658(MHz) 1 TOP No timing paths to get frequency of clk_27mhz!
+No timing paths to get frequency of sdram_clk!
+No timing paths to get frequency of video_clock_generator/video_pll/CLKOUTP.default_gen_clk!
+No timing paths to get frequency of video_clock_generator/video_pll/CLKOUTD.default_gen_clk!
+No timing paths to get frequency of video_clock_generator/video_pll/CLKOUTD3.default_gen_clk!
+No timing paths to get frequency of memory_clock_generator/sdram_pll/CLKOUTD3.default_gen_clk!
+
+
+Setup Paths Table Report Command:report_timing -setup -max_paths 25 -max_common_paths 1 Path Number Path Slack From Node To Node From Clock To Clock Relation Clock Skew Data Delay 1 0.011 bridge/mem_address_12_s0/Q bridge/mem_valid_s1/CE controller_clk:[R] controller_clk:[R] 6.173 0.000 6.127
+
+Hold Paths Table Report Command:report_timing -hold -max_paths 25 -max_common_paths 1 Path Number Path Slack From Node To Node From Clock To Clock Relation Clock Skew Data Delay 1 0.074 controller/sdrc_top_inst/U1/User_data_i_reg_Z[13]/Q controller/sdrc_top_inst/U1/Buffer_data_in_Buffer_data_in_0_0/DI[13] controller_clk:[R] controller_clk:[R] 0.000 0.000 0.323

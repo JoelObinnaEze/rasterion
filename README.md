@@ -1,4 +1,17 @@
-# FPGA 2D Graphics Accelerator
+# Rasterion
+
+A tile-based triangle renderer for the Tang Nano 20K. The Raspberry Pi Pico projects two intersecting meshes and sends screen-space triangles over SPI. The FPGA tests visibility in a 16×16 color and depth buffer, then writes selected tiles to SDRAM.
+
+**V2 status** — Simulation and Gowin place and route completed. Physical V2 validation is pending. At 25% occupancy, the stalled-memory simulation committed **153,600 bytes** per warm selective frame and **614,400 bytes** per forced full frame with identical pixels. Hardware FPS and stress results are pending.
+
+| Review area | Where to start |
+| --- | --- |
+| Graphics RTL | [Setup](rtl/graphics/triangle_setup.sv) · [Tile pass](rtl/graphics/tiled_renderer.sv) · [Clock crossing](rtl/graphics/render_bridge.sv) |
+| Verification | [Linear reference](sim/reference.py) · [Frame comparisons](sim/tb_tiled_renderer.sv) · [SPI through scanout](sim/tb_rasterion.sv) |
+| Display | [Counters and scanout](rtl/memory/sdram_framebuffer_core.sv) · [Benchmarks and timing](docs/v2.md) |
+| Run V2 | [Build and board procedure](docs/v2.md#run-the-demo) · [Wire protocol](docs/protocol.md) · [Pico scene](firmware/rp2040/src/scene.c) |
+
+## V1 hardware demo
 
 A hardware-validated 2D graphics pipeline for the Sipeed Tang Nano 20K. An RP2040 sends drawing commands over SPI, the FPGA renders into an SDRAM-backed RGB565 framebuffer, and the result is scanned out as 640 x 480 DVI-compatible video through the board's HDMI connector.
 
@@ -6,7 +19,7 @@ A hardware-validated 2D graphics pipeline for the Sipeed Tang Nano 20K. An RP204
 
 **[Watch the 16-second hardware demo](media/pong-demo.mp4)**
 
-## Highlights
+## V1 highlights
 
 - Autonomous two-AI Pong demo running on physical Tang Nano 20K and RP2040 hardware.
 - 640 x 480 RGB565 double framebuffer in the FPGA package's 64-Mbit SDR SDRAM.
@@ -18,7 +31,7 @@ A hardware-validated 2D graphics pipeline for the Sipeed Tang Nano 20K. An RP204
 - 20 self-checking SystemVerilog testbenches plus 2 host-side C tests.
 - Final FPGA implementation closes timing at the 161.996 MHz controller constraint.
 
-## Architecture
+## V1 architecture
 
 ```mermaid
 flowchart LR
@@ -91,7 +104,7 @@ pwsh -File scripts/build_sdram_scanout.ps1
 pwsh -File scripts/program_sdram_scanout_sram.ps1
 ```
 
-Build the autonomous Pong firmware:
+Build both Pico images. The default flash command below selects V1 Pong. See [the V2 procedure](docs/v2.md#run-the-demo) for the mesh image.
 
 ```powershell
 pwsh -File scripts/build_pico_pong.ps1
@@ -105,7 +118,7 @@ pwsh -File scripts/flash_pico_pong.ps1
 
 The FPGA programming script uses SRAM operation 2 only. Removing power restores the previous FPGA configuration.
 
-## Measured implementation results
+## V1 measured implementation results
 
 These are tool-reported or directly observed results from the final command-link build. Values that were not measured are not estimated.
 
@@ -132,7 +145,7 @@ These are tool-reported or directly observed results from the final command-link
 
 The nominal refresh rate comes from the configured timing generator; it was not externally measured. Memory bandwidth, render latency, primitive throughput, and Pong frame rate were not instrumented, so this project makes no measured claim for them.
 
-## Memory and rendering pipeline
+## V1 memory and rendering pipeline
 
 - Two 614,400-byte framebuffers fit in the 8 MiB SDRAM address space.
 - The scanout prefetcher requests 16 consecutive 32-bit words per SDRAM command.
@@ -149,7 +162,7 @@ The first per-pixel and packed-word scanout designs showed moving RGB corruption
 
 ## Verification
 
-`scripts/test.ps1` builds and runs 20 SystemVerilog testbenches with Verilator and 2 C tests with GCC. The tests automatically compare expected and actual timing, packets, pixels, addresses, handshakes, FIFO order, frame swaps, and error counters.
+`scripts/test.ps1` runs 22 SystemVerilog testbenches, host C tests and Python checks. Python 3 is required for the V2 image comparisons. The tests automatically compare expected and actual timing, packets, pixels, addresses, handshakes, FIFO order, frame swaps, and error counters.
 
 Coverage includes:
 
@@ -162,18 +175,18 @@ Coverage includes:
 - Integrated `CLEAR` / `DRAW_RECT` / `PRESENT` execution.
 - Pong physics, paddle AI, packet encoding, and status compatibility.
 
-Physical validation used the display, USB serial counters, and six onboard diagnostic LEDs. No oscilloscope or logic analyzer was used. The final demo advanced from frame 300 / packet 1500 to frame 360 / packet 1800 with status `0x13` and zero READY timeouts.
+Physical V1 validation used the display, USB serial counters, and six onboard diagnostic LEDs. No oscilloscope or logic analyzer was used. The final demo advanced from frame 300 / packet 1500 to frame 360 / packet 1800 with status `0x13` and zero READY timeouts.
 
 ## Repository layout
 
 ```text
 constraints/       Tang Nano 20K pin and timing constraints
 docs/              Protocol, bring-up record, and architecture decision
-firmware/rp2040/   Pico SDK link driver, protocol encoder, and Pong demo
+firmware/rp2040/   Pico SDK link driver, protocol encoder, Pong and mesh demos
 fpga/              Gowin project-generation Tcl scripts
 media/             Metadata-stripped hardware photos and demo video
 rtl/common/        Shared command types and FIFOs
-rtl/graphics/      Command engine and rectangle/sprite renderers
+rtl/graphics/      Command engine, triangle, rectangle and sprite renderers
 rtl/interface/     SPI receiver and packet decoder
 rtl/memory/        SDRAM adapter, queues, prefetch, BIST, and arbiter
 rtl/top/           Tang Nano 20K integration and clock wrappers
@@ -192,7 +205,7 @@ vendor/gowin/      Documented Gowin SDRAM controller boundary
 
 ## Project status
 
-The final Tang Nano 20K image, SDRAM framebuffer and scanout, RP2040 SPI command link, rectangle rendering, VBlank-safe presentation, and autonomous Pong demo are verified in simulation and on physical hardware. Sprite rendering is self-checking in simulation but remains outside the final hardware dispatch path.
+The V1 Tang Nano 20K image, SDRAM framebuffer and scanout, RP2040 SPI command link, rectangle rendering, VBlank-safe presentation, and autonomous Pong demo are verified in simulation and on physical hardware. Sprite rendering is self-checking in simulation but remains outside the final hardware dispatch path.
 
 ## License
 
