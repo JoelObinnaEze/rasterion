@@ -100,3 +100,31 @@ size_t accel_encode_sprite(
 size_t accel_encode_present(uint8_t *packet, size_t capacity, uint8_t sequence) {
     return encode(packet, capacity, ACCEL_OP_PRESENT, sequence, NULL, 0);
 }
+
+size_t accel_frame(uint8_t *packet, size_t capacity, uint8_t sequence,
+                   uint8_t opcode, uint16_t clear, bool full, const triangle_t *triangle) {
+    uint8_t payload[20];
+    uint8_t length = 0;
+    switch (opcode) {
+    case ACCEL_BEGIN:
+        put_u16(payload, clear);
+        payload[2] = full;
+        length = 3;
+        break;
+    case ACCEL_TRIANGLE:
+        if (!triangle) return 0;
+        for (int i = 0; i < 3; ++i) {
+            put_u16(payload + 6*i, (uint16_t)triangle->v[i].x);
+            put_u16(payload + 6*i + 2, (uint16_t)triangle->v[i].y);
+            put_u16(payload + 6*i + 4, triangle->v[i].z);
+        }
+        put_u16(payload + 18, triangle->color);
+        length = 20;
+        break;
+    case ACCEL_ABORT:
+    case ACCEL_END:
+        break;
+    default: return 0;
+    }
+    return encode(packet, capacity, opcode, sequence, payload, length);
+}

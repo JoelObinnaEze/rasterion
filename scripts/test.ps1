@@ -11,6 +11,17 @@ if ($root -notmatch '^([A-Za-z]):\\(.*)$') {
 }
 $msysRoot = '/' + $Matches[1].ToLowerInvariant() + '/' + $Matches[2].Replace('\', '/')
 
+Push-Location $root
+try {
+    [void](New-Item -ItemType Directory -Force -Path build/firmware)
+    & C:/msys64/ucrt64/bin/gcc.exe -std=c11 -Wall -Wextra -Werror -Ifirmware/rp2040/include firmware/rp2040/test/trace.c firmware/rp2040/src/scene.c -o build/firmware/trace.exe
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    foreach ($script in 'test_reference.py','test_results.py','vectors.py','mesh.py') {
+        & python -B (Join-Path $root "sim/$script")
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    }
+} finally { Pop-Location }
+
 $command = @"
 set -euo pipefail
 export PATH=/ucrt64/bin:/usr/bin:`$PATH
@@ -44,6 +55,8 @@ run_test tb_framebuffer_scanout sim/framebuffer.f
 run_test tb_rect_renderer sim/rect_renderer.f
 run_test tb_graphics_command_engine sim/graphics_command_engine.f
 run_test tb_graphics_command_link sim/graphics_command_link.f
+run_test tb_tiled_renderer sim/tiled_renderer.f
+run_test tb_rasterion sim/rasterion.f
 run_test tb_command_path sim/command_path.f
 run_test tb_spi_command sim/spi_command.f
 run_test tb_sprite_renderer sim/sprite_renderer.f

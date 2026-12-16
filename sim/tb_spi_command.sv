@@ -46,6 +46,7 @@ module tb_spi_command;
     );
 
     command_decoder decoder (
+        .partial_byte_error,
         .clk, .rst, .frame_start, .frame_end,
         .byte_valid, .byte_ready, .byte_data,
         .command_valid(decoder_valid),

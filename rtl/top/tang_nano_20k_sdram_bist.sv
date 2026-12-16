@@ -44,7 +44,7 @@ module tang_nano_20k_sdram_bist (
     gowin_sdram_clock clock_generator (
         .clk_27mhz,
         .controller_clk,
-        .sdram_clk,
+        .sdram_clk, .render_clk(),
         .locked(pll_locked)
     );
 

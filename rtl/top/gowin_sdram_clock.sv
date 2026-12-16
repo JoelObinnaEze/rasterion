@@ -3,10 +3,10 @@
 module gowin_sdram_clock (
     input  wire clk_27mhz,
     output wire controller_clk,
+    output wire render_clk,
     output wire sdram_clk,
     output wire locked
 );
-    wire unused_clkoutd;
     wire unused_clkoutd3;
     wire ground = 1'b0;
     wire power = 1'b1;
@@ -17,7 +17,7 @@ module gowin_sdram_clock (
         .CLKOUT(controller_clk),
         .LOCK(locked),
         .CLKOUTP(sdram_clk),
-        .CLKOUTD(unused_clkoutd),
+        .CLKOUTD(render_clk),
         .CLKOUTD3(unused_clkoutd3),
         .RESET(ground),
         .RESET_P(ground),

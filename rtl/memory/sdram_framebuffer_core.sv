@@ -35,7 +35,7 @@ module sdram_framebuffer_core #(
     input  logic renderer_write_valid,
     output logic renderer_write_ready,
     input  logic [21:0] renderer_write_pixel_address,
-    input  logic [15:0] renderer_write_data,
+    input  logic [32:0] renderer_write_data,
     input  logic present_valid,
     output logic present_ready,
     input  logic [7:0] present_sequence,
@@ -46,6 +46,8 @@ module sdram_framebuffer_core #(
     output logic [21:0] draw_buffer_base,
     output logic draw_allowed,
     output logic writes_committed,
+    output logic committed,
+    output logic [255:0] counters,
     input  logic controller_init_done,
     input  logic controller_busy_n,
     input  logic controller_ack,
@@ -85,18 +87,18 @@ module sdram_framebuffer_core #(
     logic selected_write_valid;
     logic selected_write_ready;
     logic [21:0] selected_write_address;
-    logic [15:0] selected_write_data;
+    logic [32:0] selected_write_data;
     logic renderer_address_valid;
     logic renderer_address_error;
 
     logic queued_write_valid;
     logic queued_write_ready;
     logic [21:0] queued_write_address;
-    logic [15:0] queued_write_data;
+    logic [32:0] queued_write_data;
     logic buffered_write_valid;
     logic buffered_write_ready;
     logic [21:0] buffered_write_address;
-    logic [15:0] buffered_write_data;
+    logic [32:0] buffered_write_data;
     logic [WRITE_LEVEL_WIDTH-1:0] write_queue_count;
     logic [$clog2(2 + 1)-1:0] outstanding_write_count;
     logic adapter_write_committed;
@@ -126,11 +128,18 @@ module sdram_framebuffer_core #(
     logic arbiter_memory_ready;
     logic [1:0] arbiter_memory_operation;
     logic [31:0] arbiter_memory_address;
-    logic [15:0] arbiter_memory_write_data;
+    logic [32:0] arbiter_memory_write_data;
     logic [7:0] arbiter_memory_data_len;
     logic refresh_ready;
     logic address_upper_zero;
     logic adapter_response_valid;
+    logic response_q;
+    logic [31:0] response_data_q;
+    // Each read burst reserves all destination slots before issue.
+    always_ff @(posedge controller_clk) begin
+        response_q <= !controller_rst && adapter_response_valid;
+        response_data_q <= adapter_response_data;
+    end
     logic adapter_response_ready;
     logic [31:0] adapter_response_data;
     logic adapter_read_protocol_error;
@@ -193,8 +202,16 @@ module sdram_framebuffer_core #(
     assign prefetch_start_fire = prefetch_start_valid &&
                                  prefetch_start_ready;
 
+    // The initializer emits consecutive pixels. Hold the even half locally
+    // and push a single aligned word when the odd half is accepted.
+    logic [15:0] even_pixel;
+    always_ff @(posedge controller_clk)
+        if (initializer_write_valid && initializer_write_ready && !initializer_write_address[0])
+            even_pixel <= initializer_write_data;
+
     always_comb begin
-        renderer_address_valid = int'(renderer_write_pixel_address) <
+        renderer_address_valid = !(renderer_write_data[32] && renderer_write_pixel_address[0]) &&
+                                 int'(renderer_write_pixel_address) <
                                  FRAME_PIXELS;
         selected_write_valid = 1'b0;
         selected_write_address = '0;
@@ -203,9 +220,9 @@ module sdram_framebuffer_core #(
         renderer_write_ready = 1'b0;
 
         if (initialization_state != INIT_DONE) begin
-            selected_write_valid = initializer_write_valid;
-            selected_write_address = initializer_write_address;
-            selected_write_data = initializer_write_data;
+            selected_write_valid = initializer_write_valid && initializer_write_address[0];
+            selected_write_address = {initializer_write_address[21:1], 1'b0};
+            selected_write_data = {1'b1, initializer_write_data, even_pixel};
             initializer_write_ready = selected_write_ready;
         end else if (draw_allowed) begin
             selected_write_valid = renderer_write_valid &&
@@ -237,6 +254,7 @@ module sdram_framebuffer_core #(
     );
 
     framebuffer_write_queue #(
+        .DATA_WIDTH(33),
         .FIFO_DEPTH(WRITE_FIFO_DEPTH),
         .MAX_OUTSTANDING_WRITES(2)
     ) write_queue (
@@ -278,9 +296,9 @@ module sdram_framebuffer_core #(
         .request_ready(prefetch_request_ready),
         .request_pixel_address(prefetch_request_address),
         .request_data_len(prefetch_request_data_len),
-        .response_valid(adapter_response_valid),
+        .response_valid(response_q),
         .response_ready(adapter_response_ready),
-        .response_read_data(adapter_response_data)
+        .response_read_data(response_data_q)
     );
 
     frame_presenter #(
@@ -305,6 +323,7 @@ module sdram_framebuffer_core #(
     );
 
     framebuffer_arbiter #(
+        .DATA_WIDTH(33),
         .READ_FIFO_LOW_WATER(READ_FIFO_LOW_WATER / 2),
         .MAX_CONSECUTIVE_WRITES(32)
     ) arbiter (
@@ -564,4 +583,76 @@ module sdram_framebuffer_core #(
                                adapter_read_protocol_error ||
                                renderer_address_error || presenter_base_error;
     end
+    assign committed = adapter_write_committed;
+
+    // The pixel snapshot is stable for a frame before its next update.
+    // The existing VBlank toggle crosses through two synchronizer stages.
+    function automatic logic [31:0] crc_pixel(input logic [31:0] crc, input logic [15:0] rgb);
+        logic [31:0] c;
+        c = crc ^ {16'd0,rgb};
+        for (int i=0;i<16;i++) c = (c>>1) ^ (c[0] ? 32'hedb88320 : 32'd0);
+        return c;
+    endfunction
+    logic [31:0] crc, underflows, frame_crc, frame_uf;
+    logic [15:0] minimum, frame_min;
+    logic starvation;
+    wire [15:0] available = (16'(read_fifo_read_level)<<1)-16'(pixel_upper_half);
+    always_ff @(posedge pixel_clk) begin
+        if (pixel_rst) begin
+            crc <= '1;
+            minimum <= '1;
+            underflows <= 0;
+            starvation <= 0;
+            frame_min <= '1;
+            frame_uf <= 0;
+            frame_crc <= 0;
+        end else begin
+            starvation <= active_video && scanout_enabled && !read_fifo_read_valid;
+            if (vblank_start) begin
+                frame_crc <= ~crc;
+                frame_min <= minimum;
+                frame_uf <= underflows;
+                crc <= '1;
+            end else if (active_video && scanout_enabled) begin
+                crc <= crc_pixel(crc,pixel);
+                if (available<minimum) minimum <= available;
+                if (!read_fifo_read_valid && !starvation) underflows <= underflows+1'b1;
+            end
+        end
+    end
+
+    logic [31:0] swaps, reads, active_crc, active_uf, ticks, swap_tick, blanks;
+    logic [15:0] low_water, peak, delay_count;
+    logic [7:0] crc_seq;
+    logic pending_read;
+    always_ff @(posedge controller_clk) begin
+        if (controller_rst) begin
+            swaps <= 0; reads <= 0; active_crc <= 0; active_uf <= 0;
+            low_water <= '1; peak <= 0; crc_seq <= 0; pending_read <= 0;
+            ticks <= 0; swap_tick <= 0; blanks <= 0;
+        end else begin
+            ticks <= ticks+1'b1;
+            if (prefetch_restart) begin
+                swaps <= swaps+1'b1;
+                swap_tick <= ticks;
+            end
+            if (adapter_response_valid && adapter_response_ready) reads <= reads+1'b1;
+            if (!pending_read && prefetch_request_valid) begin
+                pending_read <= 1;
+                delay_count <= 1;
+            end else if (pending_read && adapter_response_valid) begin
+                pending_read <= 0;
+                if (delay_count>peak) peak <= delay_count;
+            end else if (pending_read && delay_count!=16'hffff) delay_count <= delay_count+1'b1;
+            if (controller_vblank_start) begin
+                active_crc <= frame_crc;
+                active_uf <= frame_uf;
+                low_water <= frame_min;
+                crc_seq <= completed_sequence;
+                blanks <= blanks+1'b1;
+            end
+        end
+    end
+    assign counters = {blanks,swap_tick,15'd0,write_protocol_error,crc_seq,8'd0,
+                       active_crc,active_uf,peak,low_water,reads,swaps};
 endmodule

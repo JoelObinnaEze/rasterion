@@ -133,7 +133,7 @@ module tb_sdram_framebuffer_core;
         .renderer_write_valid,
         .renderer_write_ready,
         .renderer_write_pixel_address,
-        .renderer_write_data,
+        .renderer_write_data({17'd0, renderer_write_data}),
         .present_valid,
         .present_ready,
         .present_sequence,
@@ -143,7 +143,7 @@ module tb_sdram_framebuffer_core;
         .front_buffer_base,
         .draw_buffer_base,
         .draw_allowed,
-        .writes_committed,
+        .writes_committed, .committed(), .counters(),
         .controller_init_done,
         .controller_busy_n,
         .controller_ack,
@@ -334,7 +334,7 @@ module tb_sdram_framebuffer_core;
         controller_init_done = 1'b1;
 
         wait (framebuffer_ready);
-        if (controller_write_count != 2 * FRAME_PIXELS ||
+        if (controller_write_count != FRAME_PIXELS ||
             initialization_active || write_protocol_error)
             $fatal(1, "both startup framebuffers did not commit exactly once");
         for (int buffer_index = 0; buffer_index < 2; buffer_index++) begin

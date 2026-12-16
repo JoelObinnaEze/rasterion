@@ -5,6 +5,7 @@ module command_decoder (
     input  logic rst,
     input  logic frame_start,
     input  logic frame_end,
+    input  logic partial_byte_error,
     input  logic byte_valid,
     output logic byte_ready,
     input  logic [7:0] byte_data,
@@ -31,7 +32,7 @@ module command_decoder (
     state_t state;
     logic [7:0] opcode;
     logic [7:0] payload_length;
-    logic [3:0] payload_index;
+    logic [4:0] payload_index;
     logic [7:0] running_crc;
     command_t assembled_command;
 
@@ -40,6 +41,9 @@ module command_decoder (
             OP_CLEAR:       return 8'd2;
             OP_DRAW_RECT:   return 8'd10;
             OP_DRAW_SPRITE: return 8'd6;
+            OP_BEGIN_FRAME: return 8'd3;
+            OP_TRIANGLE:    return 8'd20;
+            OP_END_FRAME, OP_ABORT_FRAME,
             OP_PRESENT:     return 8'd0;
             default:        return 8'hff;
         endcase
@@ -62,7 +66,7 @@ module command_decoder (
     always_comb begin
         byte_ready = !command_valid && state inside {
             EXPECT_MAGIC, EXPECT_OPCODE, EXPECT_LENGTH, EXPECT_SEQUENCE,
-            EXPECT_PAYLOAD, EXPECT_CRC, DISCARD_FRAME
+            EXPECT_PAYLOAD, EXPECT_CRC, WAIT_FRAME_END, DISCARD_FRAME
         };
 
     end
@@ -97,7 +101,11 @@ module command_decoder (
                     assembled_command <= '0;
                 end
             end else if (frame_end) begin
-                if (state == WAIT_FRAME_END || state == DISCARD_FRAME || state == IDLE) begin
+                if (state == WAIT_FRAME_END && !partial_byte_error && !byte_valid) begin
+                    command <= assembled_command;
+                    command_valid <= 1'b1;
+                    state <= IDLE;
+                end else if (state == DISCARD_FRAME || state == IDLE) begin
                     state <= IDLE;
                 end else begin
                     state <= IDLE;
@@ -108,7 +116,9 @@ module command_decoder (
             end else if (byte_valid && byte_ready) begin
                 case (state)
                     EXPECT_MAGIC: begin
-                        if (byte_data == 8'ha5) begin
+                        if (byte_data == 8'h5a) begin
+                            state <= DISCARD_FRAME; // read-only status
+                        end else if (byte_data == 8'ha5) begin
                             state <= EXPECT_OPCODE;
                         end else begin
                             state <= DISCARD_FRAME;
@@ -142,16 +152,26 @@ module command_decoder (
                     end
                     EXPECT_PAYLOAD: begin
                         case (payload_index)
-                            4'd0: assembled_command.arg0[7:0] <= byte_data;
-                            4'd1: assembled_command.arg0[15:8] <= byte_data;
-                            4'd2: assembled_command.arg1[7:0] <= byte_data;
-                            4'd3: assembled_command.arg1[15:8] <= byte_data;
-                            4'd4: assembled_command.arg2[7:0] <= byte_data;
-                            4'd5: assembled_command.arg2[15:8] <= byte_data;
-                            4'd6: assembled_command.arg3[7:0] <= byte_data;
-                            4'd7: assembled_command.arg3[15:8] <= byte_data;
-                            4'd8: assembled_command.arg4[7:0] <= byte_data;
-                            4'd9: assembled_command.arg4[15:8] <= byte_data;
+                            5'd0: assembled_command.arg0[7:0] <= byte_data;
+                            5'd1: assembled_command.arg0[15:8] <= byte_data;
+                            5'd2: assembled_command.arg1[7:0] <= byte_data;
+                            5'd3: assembled_command.arg1[15:8] <= byte_data;
+                            5'd4: assembled_command.arg2[7:0] <= byte_data;
+                            5'd5: assembled_command.arg2[15:8] <= byte_data;
+                            5'd6: assembled_command.arg3[7:0] <= byte_data;
+                            5'd7: assembled_command.arg3[15:8] <= byte_data;
+                            5'd8: assembled_command.arg4[7:0] <= byte_data;
+                            5'd9: assembled_command.arg4[15:8] <= byte_data;
+                            5'd10: assembled_command.arg5[7:0] <= byte_data;
+                            5'd11: assembled_command.arg5[15:8] <= byte_data;
+                            5'd12: assembled_command.arg6[7:0] <= byte_data;
+                            5'd13: assembled_command.arg6[15:8] <= byte_data;
+                            5'd14: assembled_command.arg7[7:0] <= byte_data;
+                            5'd15: assembled_command.arg7[15:8] <= byte_data;
+                            5'd16: assembled_command.arg8[7:0] <= byte_data;
+                            5'd17: assembled_command.arg8[15:8] <= byte_data;
+                            5'd18: assembled_command.arg9[7:0] <= byte_data;
+                            5'd19: assembled_command.arg9[15:8] <= byte_data;
                             default: assembled_command <= assembled_command;
                         endcase
                         running_crc <= crc8_next(running_crc, byte_data);
@@ -163,8 +183,6 @@ module command_decoder (
                     end
                     EXPECT_CRC: begin
                         if (byte_data == running_crc) begin
-                            command <= assembled_command;
-                            command_valid <= 1'b1;
                             state <= WAIT_FRAME_END;
                         end else begin
                             state <= DISCARD_FRAME;
@@ -172,6 +190,12 @@ module command_decoder (
                             if (protocol_error_count != 16'hffff)
                                 protocol_error_count <= protocol_error_count + 1'b1;
                         end
+                    end
+                    WAIT_FRAME_END: begin
+                        state <= DISCARD_FRAME;
+                        protocol_error <= 1'b1;
+                        if (protocol_error_count != 16'hffff)
+                            protocol_error_count <= protocol_error_count + 1'b1;
                     end
                     default: state <= state;
                 endcase

@@ -40,3 +40,6 @@ if (-not (Test-Path -LiteralPath $uf2)) {
 }
 
 Write-Output $uf2
+$v2 = Join-Path $buildRoot 'rasterion.uf2'
+if (-not (Test-Path -LiteralPath $v2)) { throw "Missing $v2" }
+Write-Output $v2

@@ -27,7 +27,7 @@ module tb_command_path;
     end
 
     command_decoder decoder (
-        .clk, .rst, .frame_start, .frame_end,
+        .clk, .rst, .frame_start, .frame_end, .partial_byte_error(1'b0),
         .byte_valid, .byte_ready, .byte_data,
         .command_valid(decoder_valid),
         .command_ready(decoder_ready),
@@ -79,6 +79,8 @@ module tb_command_path;
         @(posedge clk);
         #1;
         frame_end = 1'b0;
+        @(posedge clk);
+        #1;
     endtask
 
     task automatic send_byte(input logic [7:0] value);

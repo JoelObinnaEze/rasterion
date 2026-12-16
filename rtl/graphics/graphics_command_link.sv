@@ -13,10 +13,12 @@ module graphics_command_link #(
     output logic spi_miso,
     output logic ready,
     input  logic draw_allowed,
+    input  logic draw_bank, committed, drained, present_done,
+    input  logic [255:0] counters,
     output logic write_valid,
     input  logic write_ready,
     output logic [21:0] write_pixel_address,
-    output logic [15:0] write_data,
+    output logic [32:0] write_data,
     output logic present_valid,
     input  logic present_ready,
     output logic [7:0] present_sequence,
@@ -28,7 +30,17 @@ module graphics_command_link #(
 );
     import command_pkg::*;
 
-    logic [7:0] status_byte;
+    logic [7:0] status_byte, accepted_seq, executed_seq, error_code, completed_seq;
+    logic [127:0] last_frame;
+    logic [479:0] snapshot;
+    logic [31:0] presentation_delay;
+    logic first_byte, reading;
+    logic opened, poisoned, tile_busy, legacy_busy, tile_ready;
+    logic legacy_valid, legacy_present, tile_valid, tile_present;
+    logic [7:0] legacy_seq, tile_seq;
+    logic [21:0] legacy_address, tile_address;
+    logic [15:0] legacy_data;
+    logic [31:0] tile_data;
     logic frame_start;
     logic frame_end;
     logic byte_valid;
@@ -44,7 +56,7 @@ module graphics_command_link #(
     /* verilator lint_off UNUSEDSIGNAL */
     logic [15:0] decoder_protocol_error_count;
 
-    logic fifo_command_valid;
+    logic fifo_command_valid, head_valid;
     logic fifo_command_ready;
     logic [$bits(command_t)-1:0] fifo_command_data;
     command_t fifo_command;
@@ -60,10 +72,9 @@ module graphics_command_link #(
     end
 
     always_comb begin
-        fifo_command = command_t'(fifo_command_data);
         ready = command_count < $clog2(COMMAND_FIFO_DEPTH + 1)'(COMMAND_FIFO_DEPTH) &&
                 !decoder_command_valid;
-        status_byte = {
+        status_byte = reading ? snapshot[7:0] : {
             4'h1,
             present_pending,
             protocol_error_latched,
@@ -72,6 +83,60 @@ module graphics_command_link #(
         };
         link_error_event = decoder_protocol_error || partial_byte_error ||
                            downstream_overflow || unsupported_command;
+    end
+
+    // Register the FIFO head without freeing its slot until dispatch.
+    always_ff @(posedge clk) begin
+        fifo_command <= command_t'(fifo_command_data);
+        if (rst || fifo_command_ready)
+            head_valid <= 1'b0;
+        else
+            head_valid <= fifo_command_valid;
+    end
+
+    logic engine_ready;
+    wire route_tile = opened || tile_busy || fifo_command.opcode[4];
+    wire dispatch_tile = head_valid && route_tile && engine_ready && drained;
+    assign fifo_command_ready = route_tile ? dispatch_tile && tile_ready :
+                                            head_valid && engine_ready;
+    assign graphics_busy = legacy_busy || tile_busy;
+    assign write_valid = legacy_valid || tile_valid;
+    assign write_pixel_address = tile_valid ? tile_address : legacy_address;
+    assign write_data = tile_valid ? {1'b1,tile_data} : {17'b0,legacy_data};
+    assign present_valid = legacy_present || tile_present;
+    assign present_sequence = tile_present ? tile_seq : legacy_seq;
+
+    tiled_renderer renderer (
+        .clk, .rst, .draw_bank, .legacy_write(legacy_valid && write_ready),
+        .command_valid(dispatch_tile), .cmd(fifo_command), .command_ready(tile_ready),
+        .opened, .busy(tile_busy), .poisoned, .executed_seq, .error_code, .completed_seq,
+        .write_valid(tile_valid), .write_ready, .committed, .drained,
+        .address(tile_address), .data(tile_data),
+        .present_valid(tile_present), .present_ready, .present_done,
+        .present_seq(tile_seq), .last_frame, .presentation_delay
+    );
+
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            accepted_seq <= 0;
+            reading <= 0;
+            first_byte <= 0;
+        end else begin
+            if (decoder_command_valid && decoder_command_ready)
+                accepted_seq <= decoder_command.sequence_id;
+            if (frame_start) begin
+                snapshot <= {presentation_delay,counters,last_frame,link_error_count,completed_seq,error_code,
+                             executed_seq,accepted_seq,3'd0,draw_allowed,present_pending,
+                             poisoned,tile_busy,opened,8'h02};
+                first_byte <= 1;
+            end
+            if (byte_valid) begin
+                first_byte <= 0;
+                if (first_byte && byte_data==8'h5a) reading <= 1;
+                if (reading) snapshot <= snapshot>>8;
+            end
+            if (frame_end) reading <= 0;
+        end
     end
 
     spi_mode0_slave spi_receiver (
@@ -92,6 +157,7 @@ module graphics_command_link #(
     );
 
     command_decoder packet_decoder (
+        .partial_byte_error,
         .clk,
         .rst,
         .frame_start,
@@ -127,18 +193,14 @@ module graphics_command_link #(
     ) command_engine (
         .clk,
         .rst,
-        .command_valid(fifo_command_valid),
-        .command_ready(fifo_command_ready),
+        .command_valid(head_valid && !route_tile),
+        .command_ready(engine_ready),
         .command(fifo_command),
         .draw_allowed,
-        .write_valid,
-        .write_ready,
-        .write_pixel_address,
-        .write_data,
-        .present_valid,
-        .present_ready,
-        .present_sequence,
-        .busy(graphics_busy),
+        .write_valid(legacy_valid), .write_ready,
+        .write_pixel_address(legacy_address), .write_data(legacy_data),
+        .present_valid(legacy_present), .present_ready, .present_sequence(legacy_seq),
+        .busy(legacy_busy),
         .unsupported_command,
         .unsupported_command_count
     );

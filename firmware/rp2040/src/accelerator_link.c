@@ -85,3 +85,17 @@ bool accel_link_emit(void *context, const uint8_t *packet, size_t packet_length)
     link->packets_sent++;
     return true;
 }
+
+bool accel_snapshot(uint8_t *bytes) {
+    uint8_t tx[SNAPSHOT_BYTES+1] = {0x5a};
+    uint8_t rx[sizeof tx];
+    gpio_put(ACCEL_SPI_CS_PIN, 0);
+    busy_wait_us_32(1);
+    const int n = spi_write_read_blocking(spi0, tx, rx, sizeof tx);
+    busy_wait_us_32(1);
+    gpio_put(ACCEL_SPI_CS_PIN, 1);
+    busy_wait_us_32(2);
+    if (n != (int)sizeof tx || rx[1] != 2) return false;
+    for (unsigned i=0; i<SNAPSHOT_BYTES; ++i) bytes[i]=rx[i+1];
+    return true;
+}

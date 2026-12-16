@@ -6,7 +6,7 @@
 #include <stdint.h>
 
 #define ACCEL_PACKET_MAGIC 0xa5u
-#define ACCEL_PACKET_MAX_SIZE 15u
+#define ACCEL_PACKET_MAX_SIZE 25u
 
 #define ACCEL_STATUS_READY (1u << 0)
 #define ACCEL_STATUS_GRAPHICS_BUSY (1u << 1)
@@ -20,6 +20,10 @@ enum accel_opcode {
     ACCEL_OP_DRAW_RECT = 0x02,
     ACCEL_OP_DRAW_SPRITE = 0x03,
     ACCEL_OP_PRESENT = 0x04,
+    ACCEL_BEGIN = 0x10,
+    ACCEL_TRIANGLE = 0x11,
+    ACCEL_END = 0x12,
+    ACCEL_ABORT = 0x13,
 };
 
 bool accel_status_is_compatible(uint8_t status);
@@ -49,5 +53,10 @@ size_t accel_encode_sprite(
 );
 
 size_t accel_encode_present(uint8_t *packet, size_t capacity, uint8_t sequence);
+
+typedef struct { int16_t x, y; uint16_t z; } vertex_t;
+typedef struct { vertex_t v[3]; uint16_t color; } triangle_t;
+size_t accel_frame(uint8_t *packet, size_t capacity, uint8_t sequence,
+                   uint8_t opcode, uint16_t clear, bool full, const triangle_t *triangle);
 
 #endif

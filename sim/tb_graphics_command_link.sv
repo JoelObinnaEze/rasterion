@@ -18,7 +18,9 @@ module tb_graphics_command_link;
     logic write_valid;
     logic write_ready;
     logic [21:0] write_pixel_address;
-    logic [15:0] write_data;
+    logic [32:0] write_data;
+    wire draw_bank=0, committed=0, drained=1, present_done=0;
+    wire [255:0] counters=0;
     logic present_valid;
     logic present_ready;
     logic [7:0] present_sequence;
@@ -53,7 +55,7 @@ module tb_graphics_command_link;
                 $fatal(1, "write %0d address was %0d, expected %0d",
                        received_writes, write_pixel_address,
                        expected_address[received_writes]);
-            if (write_data != expected_color[received_writes])
+            if (write_data != {17'd0,expected_color[received_writes]})
                 $fatal(1, "write %0d color was %04x, expected %04x",
                        received_writes, write_data,
                        expected_color[received_writes]);

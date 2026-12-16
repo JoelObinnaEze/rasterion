@@ -153,7 +153,7 @@ module tb_framebuffer_read_path;
         .request_ready(memory_ready),
         .request_operation(memory_operation),
         .request_pixel_address(memory_address[21:0]),
-        .request_write_data(memory_write_data),
+        .request_write_data({17'd0, memory_write_data}),
         .request_data_len(memory_data_len),
         .response_valid(adapter_response_valid),
         .response_ready(adapter_response_ready),

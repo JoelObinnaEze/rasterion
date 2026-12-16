@@ -11,7 +11,7 @@ module tb_sdram_pixel_adapter;
     logic request_ready;
     logic [1:0] request_operation;
     logic [21:0] request_pixel_address;
-    logic [15:0] request_write_data;
+    logic [32:0] request_write_data;
     logic [7:0] request_data_len;
     logic response_valid;
     logic response_ready;
@@ -65,7 +65,7 @@ module tb_sdram_pixel_adapter;
     task automatic issue_request(
         input logic [1:0] operation,
         input logic [21:0] pixel_address,
-        input logic [15:0] write_data,
+        input logic [32:0] write_data,
         input logic [7:0] data_len
     );
         @(negedge clk);
@@ -149,7 +149,7 @@ module tb_sdram_pixel_adapter;
             $fatal(1, "unsupported explicit refresh was accepted");
         request_valid = 1'b0;
 
-        issue_request(OP_WRITE, 22'd4, 16'h1234, 8'd7);
+        issue_request(OP_WRITE, 22'd4, 33'h1234, 8'd7);
         if (controller_write_n || !controller_read_n ||
             controller_address != 21'd2 || controller_data_len != 0 ||
             controller_data_mask != 4'b1100 ||
@@ -165,7 +165,7 @@ module tb_sdram_pixel_adapter;
         if (!write_committed)
             $fatal(1, "write completion was not reported");
 
-        issue_request(OP_WRITE, 22'd5, 16'habcd, 8'd7);
+        issue_request(OP_WRITE, 22'd5, 33'habcd, 8'd7);
         if (controller_address != 21'd2 ||
             controller_data_mask != 4'b0011 ||
             controller_write_data != 32'habcd_0000)
@@ -176,7 +176,16 @@ module tb_sdram_pixel_adapter;
         if (!write_committed)
             $fatal(1, "odd write completion was not reported");
 
-        issue_request(OP_READ, 22'd4, 16'd0, 8'd2);
+        issue_request(OP_WRITE, 22'd307200, {1'b1, 32'habcd_1234}, 8'd0);
+        if (controller_address != 153600 || controller_data_mask != 0 ||
+            controller_write_data != 32'habcd_1234 || controller_write_n)
+            $fatal(1, "packed back-buffer word mapping");
+        acknowledge_transaction();
+        @(posedge clk);
+        #1;
+        if (!write_committed) $fatal(1, "packed commit missing");
+
+        issue_request(OP_READ, 22'd4, 33'd0, 8'd2);
         if (controller_read_n || !controller_write_n ||
             controller_address != 21'd2 || controller_data_mask != 0 ||
             controller_data_len != 2)

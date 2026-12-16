@@ -7,6 +7,7 @@
 // adapter pulses backend_write_committed. writes_committed is therefore a
 // frame-presentation fence, not merely a FIFO-empty indication.
 module framebuffer_write_queue #(
+    parameter int unsigned DATA_WIDTH = 16,
     parameter int unsigned FIFO_DEPTH = 64,
     parameter int unsigned MAX_OUTSTANDING_WRITES = 2
 ) (
@@ -15,11 +16,11 @@ module framebuffer_write_queue #(
     input  logic write_valid,
     output logic write_ready,
     input  logic [21:0] write_pixel_address,
-    input  logic [15:0] write_data,
+    input  logic [DATA_WIDTH-1:0] write_data,
     output logic arbiter_valid,
     input  logic arbiter_ready,
     output logic [21:0] arbiter_pixel_address,
-    output logic [15:0] arbiter_write_data,
+    output logic [DATA_WIDTH-1:0] arbiter_write_data,
     input  logic backend_write_committed,
     output logic writes_committed,
     output logic [$clog2(FIFO_DEPTH + 1)-1:0] queue_count,
@@ -27,7 +28,7 @@ module framebuffer_write_queue #(
         outstanding_count,
     output logic protocol_error
 );
-    localparam int unsigned ENTRY_WIDTH = 22 + 16;
+    localparam int unsigned ENTRY_WIDTH = 22 + DATA_WIDTH;
 
     logic fifo_valid;
     logic fifo_ready;
@@ -62,8 +63,8 @@ module framebuffer_write_queue #(
         can_issue = int'(outstanding_count) < MAX_OUTSTANDING_WRITES ||
                     backend_write_committed;
         arbiter_valid = fifo_valid && can_issue;
-        arbiter_pixel_address = fifo_data[ENTRY_WIDTH-1:16];
-        arbiter_write_data = fifo_data[15:0];
+        arbiter_pixel_address = fifo_data[ENTRY_WIDTH-1:DATA_WIDTH];
+        arbiter_write_data = fifo_data[DATA_WIDTH-1:0];
         fifo_ready = arbiter_ready && can_issue;
         dequeue_fire = fifo_valid && fifo_ready;
         writes_committed = queue_count == 0 && outstanding_count == 0;

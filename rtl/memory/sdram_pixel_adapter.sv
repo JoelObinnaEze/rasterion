@@ -12,7 +12,7 @@ module sdram_pixel_adapter (
     output logic        request_ready,
     input  logic [1:0]  request_operation,
     input  logic [21:0] request_pixel_address,
-    input  logic [15:0] request_write_data,
+    input  logic [32:0] request_write_data,
     input  logic [7:0]  request_data_len,
     output logic        response_valid,
     input  logic        response_ready,
@@ -80,11 +80,11 @@ module sdram_pixel_adapter (
 
                         if (request_operation == OP_WRITE) begin
                             controller_data_len <= 8'd0;
-                            controller_data_mask <= request_pixel_address[0]
+                            controller_data_mask <= request_write_data[32] ? 4'b0000 : request_pixel_address[0]
                                                   ? 4'b0011 : 4'b1100;
-                            controller_write_data <= request_pixel_address[0]
-                                                   ? {request_write_data, 16'd0}
-                                                   : {16'd0, request_write_data};
+                            controller_write_data <= request_write_data[32] ? request_write_data[31:0] : request_pixel_address[0]
+                                                   ? {request_write_data[15:0], 16'd0}
+                                                   : {16'd0, request_write_data[15:0]};
                             controller_write_n <= 1'b0;
                             state <= WAIT_WRITE;
                         end else if (request_operation == OP_READ) begin

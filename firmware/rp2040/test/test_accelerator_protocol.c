@@ -80,7 +80,12 @@ int main(void) {
     );
 
     assert(accel_encode_clear(NULL, sizeof packet, 0, 0) == 0);
-    assert(accel_encode_rect(packet, ACCEL_PACKET_MAX_SIZE - 1u, 0, 0, 0, 0, 0, 0) == 0);
+    const triangle_t tri = {{{-32768,32767,65535},{-1,0,1},{16,32,3}},0x1234};
+    const uint8_t payload[] = {0,128,255,127,255,255,255,255,0,0,1,0,16,0,32,0,3,0,52,18};
+    expect_packet(packet, accel_frame(packet,sizeof packet,100,ACCEL_TRIANGLE,0,false,&tri),
+                  ACCEL_TRIANGLE,20,100,payload);
+    assert(!accel_frame(packet,24,0,ACCEL_TRIANGLE,0,false,&tri));
+    assert(accel_encode_rect(packet, 14u, 0, 0, 0, 0, 0, 0) == 0);
     assert(accel_status_is_compatible(ACCEL_STATUS_VERSION_1 | ACCEL_STATUS_READY));
     assert(accel_status_is_compatible(ACCEL_STATUS_VERSION_1 |
                                       ACCEL_STATUS_READY |

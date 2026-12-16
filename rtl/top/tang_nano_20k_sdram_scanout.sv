@@ -26,6 +26,9 @@ module tang_nano_20k_sdram_scanout (
     wire serial_clk;
     wire pixel_clk;
     wire video_pll_locked;
+    wire render_clk;
+    logic [3:0] render_reset_pipe = 0;
+    wire render_reset = !render_reset_pipe[3];
     wire controller_clk;
     wire sdram_clk;
     wire memory_pll_locked;
@@ -66,7 +69,10 @@ module tang_nano_20k_sdram_scanout (
     logic renderer_write_valid;
     logic renderer_write_ready;
     logic [21:0] renderer_write_pixel_address;
-    logic [15:0] renderer_write_data;
+    logic [32:0] renderer_write_data;
+    logic [21:0] draw_base;
+    logic committed, drained, present_done;
+    logic [255:0] counters;
     logic present_valid;
     logic present_ready;
     logic [7:0] present_sequence;
@@ -99,7 +105,7 @@ module tang_nano_20k_sdram_scanout (
     gowin_sdram_clock memory_clock_generator (
         .clk_27mhz,
         .controller_clk,
-        .sdram_clk,
+        .sdram_clk, .render_clk,
         .locked(memory_pll_locked)
     );
 
@@ -137,18 +143,41 @@ module tang_nano_20k_sdram_scanout (
         .vblank_start
     );
 
+    always_ff @(posedge render_clk or negedge clocks_locked)
+        if (!clocks_locked) render_reset_pipe <= 0;
+        else render_reset_pipe <= {render_reset_pipe[2:0],1'b1};
+
+    logic draw_bank, mem_valid, mem_ready, mem_commit;
+    logic [21:0] mem_address;
+    logic [32:0] mem_data;
+    logic [255:0] mem_counters;
+    logic swap_valid, swap_ready, swap_done;
+    logic [7:0] swap_seq;
+    render_bridge bridge (
+        .clk(render_clk), .rst(render_reset),
+        .mem_clk(controller_clk), .mem_rst(controller_reset),
+        .write_valid(renderer_write_valid), .write_ready(renderer_write_ready),
+        .address(renderer_write_pixel_address), .data(renderer_write_data),
+        .committed, .drained, .draw_allowed, .draw_bank, .present_valid,
+        .present_ready, .present_pending, .present_done, .present_seq(present_sequence),
+        .counters, .mem_valid, .mem_ready, .mem_commit, .initialized(framebuffer_ready),
+        .mem_bank(|draw_base), .mem_address, .mem_data, .swap_valid, .swap_ready,
+        .swap_done, .swap_seq, .mem_counters
+    );
+
     graphics_command_link #(
         .FRAME_WIDTH(640),
         .FRAME_HEIGHT(480),
         .COMMAND_FIFO_DEPTH(4)
     ) command_link (
-        .clk(controller_clk),
-        .rst(controller_reset),
+        .clk(render_clk),
+        .rst(render_reset),
         .spi_sclk,
         .spi_cs_n,
         .spi_mosi,
         .spi_miso,
         .ready(command_ready),
+        .draw_bank, .committed, .drained, .present_done, .counters,
         .draw_allowed,
         .write_valid(renderer_write_valid),
         .write_ready(renderer_write_ready),
@@ -180,20 +209,13 @@ module tang_nano_20k_sdram_scanout (
         .scanout_enabled,
         .scanout_underflow,
         .write_protocol_error,
-        .renderer_write_valid,
-        .renderer_write_ready,
-        .renderer_write_pixel_address,
-        .renderer_write_data,
-        .present_valid,
-        .present_ready,
-        .present_sequence,
-        .present_pending,
-        .present_done(),
-        .completed_sequence(),
-        .front_buffer_base(),
-        .draw_buffer_base(),
-        .draw_allowed,
-        .writes_committed(),
+        .renderer_write_valid(mem_valid), .renderer_write_ready(mem_ready),
+        .renderer_write_pixel_address(mem_address), .renderer_write_data(mem_data),
+        .committed(mem_commit), .counters(mem_counters),
+        .present_valid(swap_valid), .present_ready(swap_ready),
+        .present_sequence(swap_seq), .present_pending(), .present_done(swap_done),
+        .completed_sequence(), .front_buffer_base(), .draw_buffer_base(draw_base),
+        .draw_allowed(), .writes_committed(),
         .controller_init_done,
         .controller_busy_n,
         .controller_ack,

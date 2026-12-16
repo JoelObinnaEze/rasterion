@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 
 $uf2 = [IO.Path]::GetFullPath($Uf2Path)
 if (-not (Test-Path -LiteralPath $uf2)) {
-    throw "Pong UF2 was not found at $uf2. Run scripts\build_pico_pong.ps1 first."
+    throw "Pico UF2 was not found at $uf2. Run scripts\build_pico_pong.ps1 first."
 }
 
 $bootVolumes = @(Get-Volume | Where-Object {

@@ -1,6 +1,7 @@
 `timescale 1ns/1ps
 
 module framebuffer_arbiter #(
+    parameter int unsigned DATA_WIDTH = 16,
     parameter int unsigned READ_FIFO_LOW_WATER = 256,
     parameter int unsigned MAX_CONSECUTIVE_WRITES = 32
 ) (
@@ -14,14 +15,14 @@ module framebuffer_arbiter #(
     input  logic write_valid,
     output logic write_ready,
     input  logic [31:0] write_address,
-    input  logic [15:0] write_data,
+    input  logic [DATA_WIDTH-1:0] write_data,
     input  logic refresh_valid,
     output logic refresh_ready,
     output logic memory_valid,
     input  logic memory_ready,
     output logic [1:0] memory_operation,
     output logic [31:0] memory_address,
-    output logic [15:0] memory_write_data,
+    output logic [DATA_WIDTH-1:0] memory_write_data,
     output logic [7:0] memory_data_len
 );
     localparam logic [1:0] OP_READ = 2'd0;
@@ -35,7 +36,7 @@ module framebuffer_arbiter #(
     logic selected_valid;
     logic [1:0] selected_operation;
     logic [31:0] selected_address;
-    logic [15:0] selected_write_data;
+    logic [DATA_WIDTH-1:0] selected_write_data;
     logic [7:0] selected_data_len;
     logic force_scanout;
 
