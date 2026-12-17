@@ -248,7 +248,7 @@ module tb_framebuffer_read_path;
         controller_busy_n = 1'b1;
     endtask
 
-    task automatic service_write(input logic [21:0] write_offset);
+    task automatic service_write(input logic [21:0] write_offset, input bit after_read);
         logic [21:0] expected_pixel_address;
         logic [15:0] expected_data;
         logic [3:0] expected_mask;
@@ -263,6 +263,20 @@ module tb_framebuffer_read_path;
         @(negedge clk);
         while (controller_write_n)
             @(negedge clk);
+        if (after_read) begin
+            if (!controller_read_n || controller_data_mask != 4'hf ||
+                controller_address != expected_pixel_address[21:1] ||
+                controller_write_data != expected_write_data || controller_data_len != 0)
+                $fatal(1, "expected a masked turnaround at pixel %0d", expected_pixel_address);
+            controller_busy_n = 0;
+            controller_ack = 1;
+            @(negedge clk);
+            controller_ack = 0;
+            controller_busy_n = 1;
+            @(negedge clk);
+            if (controller_write_n || write_committed || writes_committed)
+                $fatal(1, "turnaround must issue the pending write without retiring it");
+        end
         if (!controller_read_n ||
             controller_address != expected_pixel_address[21:1] ||
             controller_data_len != 0 ||
@@ -319,10 +333,10 @@ module tb_framebuffer_read_path;
             end
             begin
                 service_read_burst(0);
-                service_write(0);
-                service_write(1);
+                service_write(0, 1);
+                service_write(1, 0);
                 service_read_burst(4);
-                service_write(2);
+                service_write(2, 1);
             end
         join
 

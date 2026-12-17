@@ -41,7 +41,8 @@ module sdram_pixel_adapter (
     } state_t;
 
     state_t state;
-    logic ack_seen;
+    logic ack_seen, after_read;
+    logic [3:0] write_mask;
     logic read_data_done;
     logic [8:0] read_beats_remaining;
 
@@ -51,6 +52,10 @@ module sdram_pixel_adapter (
                             request_operation == OP_WRITE);
     assign response_valid = state == WAIT_READ && controller_read_valid;
     assign response_read_data = controller_read_data;
+    // A fully masked write turns the bus around without modifying the
+    // draw bank. The following request reuses the latched address and
+    // data with its actual byte mask and produces the only commit.
+    assign controller_data_mask = after_read && state == WAIT_WRITE ? 4'hf : write_mask;
 
     always_ff @(posedge clk) begin
         if (rst) begin
@@ -64,7 +69,8 @@ module sdram_pixel_adapter (
             controller_read_n <= 1'b1;
             controller_address <= '0;
             controller_data_len <= '0;
-            controller_data_mask <= '0;
+            write_mask <= 0;
+            after_read <= 0;
             controller_write_data <= '0;
         end else begin
             controller_write_n <= 1'b1;
@@ -80,7 +86,7 @@ module sdram_pixel_adapter (
 
                         if (request_operation == OP_WRITE) begin
                             controller_data_len <= 8'd0;
-                            controller_data_mask <= request_write_data[32] ? 4'b0000 : request_pixel_address[0]
+                            write_mask <= request_write_data[32] ? 4'b0000 : request_pixel_address[0]
                                                   ? 4'b0011 : 4'b1100;
                             controller_write_data <= request_write_data[32] ? request_write_data[31:0] : request_pixel_address[0]
                                                    ? {request_write_data[15:0], 16'd0}
@@ -89,7 +95,7 @@ module sdram_pixel_adapter (
                             state <= WAIT_WRITE;
                         end else if (request_operation == OP_READ) begin
                             controller_data_len <= request_data_len;
-                            controller_data_mask <= 4'b0000;
+                            write_mask <= 4'b0000;
                             read_beats_remaining <=
                                 {1'b0, request_data_len} + 1'b1;
                             controller_read_n <= 1'b0;
@@ -102,9 +108,18 @@ module sdram_pixel_adapter (
                     if (controller_ack)
                         ack_seen <= 1'b1;
 
-                    if ((ack_seen || controller_ack) && controller_busy_n) begin
-                        write_committed <= 1'b1;
-                        state <= IDLE;
+                    // ACK can precede BUSY by one clock. Qualify idle only
+                    // after registering the acknowledgement, otherwise we
+                    // can commit against the preceding idle cycle.
+                    if (ack_seen && controller_busy_n) begin
+                        if (after_read) begin
+                            after_read <= 0;
+                            ack_seen <= 0;
+                            controller_write_n <= 0;
+                        end else begin
+                            write_committed <= 1'b1;
+                            state <= IDLE;
+                        end
                     end
                 end
 
@@ -130,8 +145,10 @@ module sdram_pixel_adapter (
                         (read_data_done ||
                          (controller_read_valid &&
                           read_beats_remaining == 1)) &&
-                        controller_busy_n)
+                        controller_busy_n) begin
+                        after_read <= 1;
                         state <= IDLE;
+                    end
                 end
 
                 default: state <= IDLE;

@@ -62,14 +62,16 @@ module tb_rasterion;
             remaining <= 0; latency <= 0; writes <= 0;
             controller_busy_n <= 1;
         end else if (!controller_write_n || !controller_read_n) begin
-            if (!controller_busy_n || controller_address>=307200 || controller_data_mask!=0) $fatal;
+            if (!controller_busy_n || controller_address>=307200 ||
+                !(controller_data_mask inside {4'h0,4'hf})) $fatal;
             controller_busy_n <= 0;
             controller_ack <= 1;
             latency <= 1+int'(controller_address[2:0]);
             if (!controller_write_n) begin
                 if (controller_data_len!=0) $fatal;
-                memory[controller_address[18:0]] <= controller_write_data;
-                if (initialized) begin
+                if (controller_data_mask==0)
+                    memory[controller_address[18:0]] <= controller_write_data;
+                if (initialized && controller_data_mask==0) begin
                     if (controller_address<153600 || draw_base!=307200) $fatal(1,"front write");
                     writes <= writes+1;
                 end

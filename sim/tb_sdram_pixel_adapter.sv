@@ -195,7 +195,51 @@ module tb_sdram_pixel_adapter;
         if (!request_ready || read_protocol_error)
             $fatal(1, "burst read did not retire cleanly");
 
-        $display("PASS: SDRAM burst reads, pixel writes, and completion");
+        // ACK may precede active-low BUSY. A queued successor cannot
+        // change the pins while the first transaction is still in flight.
+        issue_request(OP_WRITE, 22'd6, 33'h1aabb_ccdd, 8'd0);
+        if (controller_write_n || controller_data_mask!=4'hf || controller_address!=3)
+            $fatal(1,"missing masked turnaround");
+        acknowledge_transaction();
+        @(posedge clk);
+        #1;
+        if (controller_write_n || controller_data_mask!=0 || controller_address!=3 ||
+            write_committed || request_ready)
+            $fatal(1,"turnaround counted as a write");
+        @(negedge clk);
+        controller_ack = 1;
+        request_valid = 1;
+        request_pixel_address = 22'd10;
+        request_write_data = 33'h11234_5678;
+        @(posedge clk);
+        #1;
+        if (write_committed || request_ready)
+            $fatal(1,"ACK before BUSY retired the write early");
+        @(negedge clk);
+        controller_ack = 0;
+        controller_busy_n = 0;
+        repeat (3) begin
+            @(posedge clk);
+            #1;
+            if (write_committed || request_ready || controller_address!=3 ||
+                controller_write_data!=32'haabb_ccdd)
+                $fatal(1,"active write replaced under backpressure");
+        end
+        @(negedge clk);
+        controller_busy_n = 1;
+        @(posedge clk);
+        #1;
+        if (!write_committed || !request_ready) $fatal(1,"late BUSY never released");
+        @(posedge clk);
+        #1;
+        if (controller_write_n || controller_address!=5 || write_committed)
+            $fatal(1,"successor request lost or double commit");
+        request_valid = 0;
+        acknowledge_transaction();
+        @(posedge clk);
+        #1;
+        if (!write_committed) $fatal;
+        $display("PASS: packed writes, burst reads and delayed controller BUSY");
         $finish;
     end
 endmodule
