@@ -10,8 +10,10 @@
 - A separate active-high `READY` GPIO is sampled before chip select is asserted.
   `READY` guarantees room for one complete command; it never changes the packet
   already in flight and the FPGA never silently drops that packet.
-- The V2 link samples synchronized SPI signals at 81 MHz. V1 used 162 MHz.
-  A read-only snapshot can start with READY low. Keep CS high for at least
+- The V2 link samples SPI at 81 MHz. Two flip-flops synchronize each input.
+  Clock and chip select must then agree across three samples to register an
+  edge. Keep the 1 MHz clock and the setup and hold intervals used by the
+  Pico firmware. A read-only snapshot can start with READY low. Keep CS high for at least
   the firmware's 2 µs gap between packets.
 
 ## Packet

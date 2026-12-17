@@ -1,5 +1,8 @@
 # Tang Nano 20K measurements · 2026-12-16
 
+The [final SPI-filtered build](filtered/README.md) completed the ten-minute
+seeded test. The table below records the earlier SDRAM-fix benchmark.
+
 [Build 12305d0 and commands](../../v2.md#evidence). Each CSV includes two warm-up frames excluded from rates. The [scanout checker](../../../sim/check_scanout.py) compares the previous sequence's CRC with the linear model and pairs frames across modes.
 
 | Scene | Selective swaps/s | Forced swaps/s | Matching paired CRCs |
@@ -12,7 +15,7 @@
 
 All nine completed runs had zero underflows. The fixed scene committed 153,600 vs 614,400 bytes per frame. The forced mesh run missed the strict 30 swaps/s target. Both mesh orders matched their respective reference sequences. For layers the reference check samples the first two and last available images.
 
-An earlier motion capture and the separate seeded stress run stopped on SPI errors. The latter recorded 1,147 rows before failure. The ten-minute validation remains open. The interrupted runs are excluded from this table.
+An earlier motion capture and the separate seeded stress run stopped on SPI errors. The latter recorded 1,147 rows before failure. The interrupted runs are excluded from this table.
 
 ```powershell
 pwsh -File scripts/test.ps1
