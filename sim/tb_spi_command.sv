@@ -141,6 +141,15 @@ module tb_spi_command;
 
         spi_begin();
         for (int i = 0; i < 7; i++) begin
+            // A one-sample extra clock and a two-sample gap in chip
+            // select must not split a valid command on the jumper harness.
+            if (i == 2) begin
+                #80; spi_sclk = 1;
+                #10; spi_sclk = 0;
+                #80; spi_cs_n = 1;
+                #20; spi_cs_n = 0;
+                #80;
+            end
             spi_transfer_byte(packet[i], rx);
             if (rx != STATUS)
                 $fatal(1, "MISO status byte was %02x, expected %02x", rx, STATUS);
@@ -171,8 +180,8 @@ module tb_spi_command;
             fifo_command.arg0 != 16'hf81f || fifo_command.arg1 != 0 ||
             fifo_command.arg2 != 0 || fifo_command.arg3 != 0 || fifo_command.arg4 != 0)
             $fatal(1, "SPI command payload mismatch");
-        if (downstream_overflow)
-            $fatal(1, "unexpected downstream overflow");
+        if (downstream_overflow || partial_error_count || protocol_error_pulse_count)
+            $fatal(1, "short pulses corrupted a valid transfer");
 
         @(negedge clk);
         fifo_ready = 1'b1;

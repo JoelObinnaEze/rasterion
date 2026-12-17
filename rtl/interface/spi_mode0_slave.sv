@@ -16,14 +16,17 @@ module spi_mode0_slave (
     output logic partial_byte_error,
     output logic downstream_overflow
 );
-    logic sclk_meta;
-    logic sclk_sync;
+    // Require three agreeing synchronized samples before accepting a
+    // clock or select edge. At 81 MHz each 1 MHz half-period spans 40.
+    logic [1:0] sclk_history, cs_history;
+    (* async_reg = "true" *) logic sclk_meta;
+    (* async_reg = "true" *) logic sclk_sync;
     logic sclk_previous;
-    logic cs_meta;
-    logic cs_sync;
+    (* async_reg = "true" *) logic cs_meta;
+    (* async_reg = "true" *) logic cs_sync;
     logic cs_previous;
-    logic mosi_meta;
-    logic mosi_sync;
+    (* async_reg = "true" *) logic mosi_meta;
+    (* async_reg = "true" *) logic mosi_sync;
     logic [6:0] receive_shift;
     logic [7:0] transmit_shift;
     logic [2:0] bit_count;
@@ -33,10 +36,10 @@ module spi_mode0_slave (
     logic cs_rising;
 
     always_comb begin
-        sclk_rising = sclk_sync && !sclk_previous;
-        sclk_falling = !sclk_sync && sclk_previous;
-        cs_falling = !cs_sync && cs_previous;
-        cs_rising = cs_sync && !cs_previous;
+        sclk_rising = &{sclk_history, sclk_sync} && !sclk_previous;
+        sclk_falling = ~|{sclk_history, sclk_sync} && sclk_previous;
+        cs_falling = ~|{cs_history, cs_sync} && cs_previous;
+        cs_rising = &{cs_history, cs_sync} && !cs_previous;
         spi_miso = spi_cs_n ? 1'b0 : transmit_shift[7];
     end
 
@@ -44,6 +47,8 @@ module spi_mode0_slave (
         if (rst) begin
             sclk_meta <= 1'b0;
             sclk_sync <= 1'b0;
+            sclk_history <= '0;
+            cs_history <= '1;
             sclk_previous <= 1'b0;
             cs_meta <= 1'b1;
             cs_sync <= 1'b1;
@@ -62,10 +67,12 @@ module spi_mode0_slave (
         end else begin
             sclk_meta <= spi_sclk;
             sclk_sync <= sclk_meta;
-            sclk_previous <= sclk_sync;
+            sclk_history <= {sclk_history[0], sclk_sync};
+            if (sclk_rising || sclk_falling) sclk_previous <= sclk_sync;
             cs_meta <= spi_cs_n;
             cs_sync <= cs_meta;
-            cs_previous <= cs_sync;
+            cs_history <= {cs_history[0], cs_sync};
+            if (cs_rising || cs_falling) cs_previous <= cs_sync;
             mosi_meta <= spi_mosi;
             mosi_sync <= mosi_meta;
 
@@ -84,7 +91,7 @@ module spi_mode0_slave (
                 frame_end <= 1'b1;
                 partial_byte_error <= bit_count != 0;
                 bit_count <= '0;
-            end else if (!cs_sync) begin
+            end else if (!cs_previous) begin
                 if (sclk_rising) begin
                     receive_shift <= {receive_shift[5:0], mosi_sync};
                     if (bit_count == 3'd7) begin
