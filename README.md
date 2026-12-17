@@ -6,7 +6,7 @@ A tile-based triangle renderer for the Tang Nano 20K. The Raspberry Pi Pico proj
 
 **[Watch the six-second V2 hardware demo](media/rasterion-v2-demo.mp4)**
 
-The Tang Nano 20K and Pico H displayed rotating meshes on a physical monitor. The first build passed the startup color-bar check. Repeated draws of a fixed image produced different scanout checksums, so pixel accuracy under load is still under investigation. See [hardware results](docs/v2.md#evidence).
+The Tang Nano 20K and Pico H delivered 59.9987 swaps/s in the rotating mesh test. Selective writeback cut color traffic by 75% on a fixed quarter-screen scene. All paired scanout CRCs matched. SPI errors interrupted the longer stress test. See the [board results](docs/results/hardware/README.md).
 
 | Review area | Where to start |
 | --- | --- |
