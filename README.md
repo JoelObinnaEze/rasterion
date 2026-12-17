@@ -2,7 +2,11 @@
 
 A tile-based triangle renderer for the Tang Nano 20K. The Raspberry Pi Pico projects two intersecting meshes and sends screen-space triangles over SPI. The FPGA tests visibility in a 16×16 color and depth buffer, then writes selected tiles to SDRAM.
 
-**V2 status** — Simulation and Gowin place and route completed. The Tang Nano 20K displayed the eight startup color bars with the fault LED off. The Pico-driven mesh demo still needs a hardware run. At 25% occupancy, the stalled-memory simulation committed **153,600 bytes** per warm selective frame and **614,400 bytes** per forced full frame with identical pixels. Hardware FPS and stress results are pending.
+[![Blue and orange meshes on the monitor](media/rasterion-v2-hardware.jpg)](media/rasterion-v2-demo.mp4)
+
+**[Watch the six-second V2 hardware demo](media/rasterion-v2-demo.mp4)**
+
+The Tang Nano 20K and Pico H displayed rotating meshes on a physical monitor. The first build passed the startup color-bar check. Repeated draws of a fixed image produced different scanout checksums, so pixel accuracy under load is still under investigation. See [hardware results](docs/v2.md#evidence).
 
 | Review area | Where to start |
 | --- | --- |
