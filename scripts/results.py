@@ -32,8 +32,13 @@ def summarize(rows):
                 bad.append(f"payload mismatch at {i}")
             if mode=="q" and r["crc"]!=0xc242ba6e:
                 bad.append(f"region CRC mismatch at {i}")
-        if mode in ("m","r") and i==4 and r["crc"]!=0x10aa6114:
-            bad.append("mesh frame 3 CRC mismatch")
+        if mode in ("m","r"):
+            # CRC reports the previous submission. Row zero belongs to
+            # the prior scene and is never used as a reference.
+            if i==4 and r["crc"]!=0x10aa6114:
+                bad.append("mesh frame 3 CRC mismatch")
+            if i>128 and r["crc"]!=rows[i-128]["crc"]:
+                bad.append(f"mesh repeat mismatch at {i}")
     # Use deltas between successive snapshots to tolerate counter rollovers.
     sample = rows[2:]
     pairs = list(zip(rows[1:-1],sample))
@@ -73,7 +78,7 @@ if __name__=="__main__":
         result, errors = summarize(rows)
         print(filename)
         for key,value in result.items():
-            print(key,round(value,4))
+            print(key,round(value,4) if isinstance(value,float) else value)
         if errors:
             print(len(errors),"checks failed",errors[:5])
             failed = True

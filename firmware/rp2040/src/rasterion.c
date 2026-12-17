@@ -45,14 +45,28 @@ int main(void) {
     }
     printf("# boot CRC %08lx\n",(unsigned long)field(40,4));
     char mode='m';
-    bool full=false;
+    bool full=false, paused=false;
     uint32_t frame=0;
     for (;;) {
         int key=getchar_timeout_us(0);
+        if (key=='p') paused=true;
         if (key>0 && key<=127 && strchr("mMrRqQlLvVsS",key)) {
+            paused=false;
             full=key<'a';
             mode=(char)(key|32);
             frame=0;
+        }
+        if (paused) {
+            // No render commands. Observe the unchanged front bank over
+            // several refreshes and reread the same snapshot within a refresh.
+            if (accel_snapshot(status)) {
+                printf("# hold swaps=%lu seq=%u blank=%lu crc=%08lx uf=%lu err=%lu mem=%u\n",
+                    (unsigned long)field(24,4),status[45],(unsigned long)field(52,4),
+                    (unsigned long)field(40,4),(unsigned long)field(36,4),
+                    (unsigned long)field(6,2),status[46]);
+            }
+            sleep_ms(4);
+            continue;
         }
         if (frame==0)
             puts("mode,full,frame,us,elapsed_us,seq,swaps,triangles,input_bytes,cycles,delay,tiles,skipped,bytes,reads,min_fifo,peak,underflows,errors,memory_error,crc_seq,crc,vblanks,swap_tick,done_tick");
